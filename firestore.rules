@@ -169,6 +169,27 @@ service cloud.firestore {
       );
     }
 
+    // Coach or Club Admin (excludes Parents, Players, Managers, Volunteers)
+    function isClubCoachOrAdmin(clubId) {
+      let isCreator = exists(/databases/$(database)/documents/clubs/$(clubId)) &&
+        get(/databases/$(database)/documents/clubs/$(clubId)).data.createdBy == request.auth.uid;
+      let memberExists = exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid));
+      let memberDoc = memberExists ? get(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid)) : null;
+
+      let userExists = exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      let userDoc = userExists ? get(/databases/$(database)/documents/users/$(request.auth.uid)) : null;
+
+      return isSignedIn() && (
+        isCreator ||
+        isSuperAdmin() ||
+        hasRole(
+          memberDoc, userDoc, clubId,
+          ['Owner', 'owner', 'Admin', 'admin', 'Coach', 'coach'],
+          ['clubowner', 'clubOwner', 'owner', 'Owner', 'clubadmin', 'clubAdmin', 'admin', 'Admin']
+        )
+      );
+    }
+
     // Staff = any role above Player/Parent in the club hierarchy
     function isClubStaff(clubId) {
       let isCreator = exists(/databases/$(database)/documents/clubs/$(clubId)) && 
@@ -438,19 +459,19 @@ service cloud.firestore {
         allow delete: if isClubAdmin(clubId) || isSuperAdmin();
       }
 
-      // ─── Drill Library ───
+      // ─── Drill Library ─── (Coaches & Club Admins only)
       match /drills/{drillId} {
-        allow read: if isClubMember(clubId) || isSuperAdmin();
-        allow create: if isClubStaff(clubId) || isSuperAdmin();
-        allow update: if isClubStaff(clubId) || isSuperAdmin();
+        allow read: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
+        allow create: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
+        allow update: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
         allow delete: if isClubAdmin(clubId) || isSuperAdmin();
       }
 
-      // ─── Training Plans ───
+      // ─── Training Plans ─── (Coaches & Club Admins only; blocked for Parents/Managers/Players)
       match /trainingPlans/{planId} {
-        allow read: if isClubMember(clubId) || isSuperAdmin();
-        allow create: if isClubStaff(clubId) || isSuperAdmin();
-        allow update: if isClubStaff(clubId) || isSuperAdmin();
+        allow read: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
+        allow create: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
+        allow update: if isClubCoachOrAdmin(clubId) || isSuperAdmin();
         allow delete: if isClubAdmin(clubId) || isSuperAdmin();
       }
 
